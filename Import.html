@@ -46,7 +46,8 @@
 <p>Les sous-titres externes restent dans le dossier source.</p></details>
 <div class="line"><button type="submit">Enregistrer et analyser</button><button type="button" id="niApply" disabled>Importer</button></div>
 </fieldset></form><small id="niCatalog"></small>
-<p id="niMessage" role="status"></p>
+<div class="line"><p id="niMessage" role="status"></p>
+<button type="button" id="niAck" hidden style="background:#74efd0;color:#081b2a">Valider et fermer</button></div>
 <div class="line"><h2 id="niListTitle">Fichiers</h2><label><input type="checkbox" id="niFilter"> À vérifier uniquement</label></div>
 <div id="niList" style="margin-top:1em"></div>
 </div></div></div>
@@ -83,6 +84,8 @@ function render(job,preview=false){
  batch=rows.filter(r=>!issue(r)||failed(r)), finished=batch.filter(r=>done(r)||failed(r)),
  sum=a=>a.reduce((n,r)=>n+r.size,0), total=sum(batch), errors=rows.filter(issue).length,
  fraction=active&&job.phase!==3?Math.min(.9999,(job.phase+job.bytes/active.size)/3):0;
+ el('Ack').hidden=!job.id||running;
+ el('Ack').disabled=false;
  group.disabled=running||!config;
  el('Apply').disabled=!key||!batch.length;
  const move=job.move??fields.Move.checked;
@@ -121,32 +124,46 @@ function render(job,preview=false){
  }
 }
 function schedule(){clearTimeout(timer);if(visible)timer=setTimeout(poll,1200);}
-async function poll(){
+async function poll(opening=false){
  const stamp=generation;
  try{
   const {job}=await request('progress');
   if(stamp!==generation||!visible)return;
-  key=null;render(job||{});
+  const success=job&&!job.running&&!job.error&&job.rows.every(done);
+  key=null;render(opening&&success?{}:job||{});
   if(job?.running)schedule();
  }catch(e){if(stamp===generation){say('Message','Connexion interrompue. Nouvelle tentative…');schedule();}}
 }
 page.addEventListener('pageshow',async()=>{
- visible=true;generation++;group.disabled=true;key=null;
+ visible=true;generation++;key=null;el('Filter').checked=false;render({});group.disabled=true;
  try{
   config=await ApiClient.getPluginConfiguration(guid);
   paths.forEach(k=>fields[k].value=config[k]||'');
   fields.UseTmdb.checked=!!config.UseTmdb;
   fields.Move.checked=config.Move;
   el('Settings').open=paths.slice(0,config.UseTmdb?5:3).some(k=>!config[k]);
-  await poll();
+  await poll(true);
  }catch(e){say('Message','Configuration inaccessible. Rechargez la page.');}
 });
 page.addEventListener('pagehide',()=>{visible=false;generation++;clearTimeout(timer);});
+el('Ack').onclick=async()=>{
+ if(!state.id||state.running)return;
+ const stamp=++generation;
+ clearTimeout(timer);group.disabled=true;el('Ack').disabled=true;el('Filter').disabled=true;
+ try{
+  await request('acknowledge?id='+encodeURIComponent(state.id),true);
+  if(stamp!==generation)return;
+  key=null;el('Filter').checked=false;render({});
+  say('Message','Bilan validé. Vous pouvez analyser un nouveau lot.');
+ }catch(e){
+  if(stamp===generation)await poll();
+ }finally{el('Filter').disabled=false;}
+};
 form.oninput=()=>{key=null;render({});};
 el('Filter').onchange=()=>render(state,!!key);
 async function submit(id){
  const stamp=++generation;
- clearTimeout(timer);group.disabled=true;key=null;
+ clearTimeout(timer);group.disabled=true;key=null;el('Ack').hidden=true;
  say('Message',id?'Démarrage…':fields.UseTmdb.checked?'Identification des titres avec TMDb…':'Analyse du dossier…');
  try{
   if(!id){

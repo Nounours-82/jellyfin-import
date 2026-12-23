@@ -47,6 +47,20 @@ public sealed class ImportController(ILibraryManager library, MediaBrowser.Contr
     [HttpGet("progress")]
     public IActionResult Progress() => Ok(new { job = current });
 
+    [HttpPost("acknowledge")]
+    public IActionResult Acknowledge([FromQuery] Guid id)
+    {
+        if (!Gate.Wait(0)) return Conflict("Import en cours");
+        try
+        {
+            if (current is not { Running: false } job || job.Id != id)
+                return Conflict("Le bilan a changé.");
+            current = null;
+            return Ok(new { acknowledged = true });
+        }
+        finally { Gate.Release(); }
+    }
+
     [HttpPost("run")]
     public async Task<IActionResult> Run([FromQuery] Guid? id, CancellationToken token)
     {

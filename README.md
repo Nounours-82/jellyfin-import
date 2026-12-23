@@ -2,7 +2,7 @@
 
 Import classe les films et les épisodes déposés dans un dossier du NAS. Avant chaque transfert, l’administrateur peut vérifier les titres, les catégories et les chemins proposés. L’extension signale les conflits, suit l’avancement du lot en arrière-plan et demande une analyse de la médiathèque à la fin.
 
-**Version 1.3.0 · Testée sur Jellyfin 12.4.0 · Interface en français**
+**Version 1.3.1 · Testée sur Jellyfin 12.4.0 · Interface en français**
 
 | Fonction | Comportement |
 | --- | --- |
@@ -23,17 +23,17 @@ https://raw.githubusercontent.com/Nounours-82/jellyfin-import/main/manifest.json
 3. Ouvrir le **Catalogue**, sélectionner **Import** de **Nounours-82**, puis installer l’extension.
 4. Redémarrer Jellyfin et ouvrir **Import** dans le tableau de bord.
 
-Si Import 1.3.0 est déjà installé manuellement, ajouter simplement le dépôt pour accéder aux prochaines versions. Éviter d’installer deux exemplaires de la même extension.
+Si Import est déjà installé manuellement, ajouter simplement le dépôt pour accéder aux prochaines versions. Éviter d’installer deux exemplaires de la même extension.
 
 ### Installation manuelle
 
-Télécharger [Import-1.3.0.zip](https://github.com/Nounours-82/jellyfin-import/releases/download/v1.3.0/Import-1.3.0.zip), le décompresser dans un nouveau sous-dossier `NasImport` du répertoire des extensions de Jellyfin et redémarrer le serveur. La DLL et `meta.json` doivent être directement dans ce sous-dossier.
+Télécharger [Import-1.3.1.zip](https://github.com/Nounours-82/jellyfin-import/releases/download/v1.3.1/Import-1.3.1.zip), le décompresser dans un nouveau sous-dossier `NasImport` du répertoire des extensions de Jellyfin et redémarrer le serveur. La DLL et `meta.json` doivent être directement dans ce sous-dossier.
 
 ## Premier import
 
 1. Ouvrir Import dans le tableau de bord administrateur. Sélectionner trois dossiers existants et séparés. Exemple sous Docker, monter les partages dans le conteneur et saisir /nas/import, /nas/films et /nas/series. Sous Windows, utiliser les chemins UNC accessibles au compte du service. Éviter les alias vers le même stockage et les liens.
 2. Déclarer les deux destinations dans Jellyfin comme bibliothèques Films et Séries. Le dossier d'import doit rester hors des bibliothèques. Accorder au service la lecture de la source et l'écriture des destinations. Le déplacement nécessite en plus le droit de supprimer les sources.
-3. Cliquer sur **Enregistrer et analyser**. Relire chaque destination. Toutes les lignes « Prêt » seront traitées. Corriger les noms ou retirer du dossier les vidéos indésirables avant de relancer l'analyse. Commencer en copie avec un petit lot. La page peut être fermée pendant le transfert. Rouvrez Import pour retrouver le suivi. L’état reste en mémoire jusqu’au prochain lancement ou redémarrage du serveur. Après redémarrage, refaire une analyse. La progression pondère les fichiers par taille. Un déplacement natif avance par fichier. Une copie comprend trois étapes (écriture et deux relectures). Les erreurs comptent comme fichiers traités et sont signalées dans le bilan. Une analyse Jellyfin est demandée après transfert.
+3. Cliquer sur **Enregistrer et analyser**. Relire chaque destination. Toutes les lignes « Prêt » seront traitées. Corriger les noms ou retirer du dossier les vidéos indésirables avant de relancer l'analyse. Commencer en copie avec un petit lot. La page peut être fermée pendant le transfert. Rouvrez Import pour retrouver le suivi. Après le transfert, **Valider et fermer** efface uniquement le bilan du serveur. Un lot entièrement réussi ne réapparaît pas à la réouverture. Les alertes restent visibles jusqu’à validation, lancement du lot suivant ou redémarrage. Après redémarrage, refaire une analyse. La progression pondère les fichiers par taille. Un déplacement natif avance par fichier. Une copie comprend trois étapes (écriture et deux relectures). Les erreurs comptent comme fichiers traités et sont signalées dans le bilan. Une analyse Jellyfin est demandée après transfert.
 
 ## Règles et limites
 
