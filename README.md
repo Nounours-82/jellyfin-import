@@ -1,8 +1,10 @@
-﻿# Import pour Jellyfin
+﻿<img src="logo.png" width="72" alt="">
+
+# Import pour Jellyfin
 
 Import classe les films et les épisodes déposés dans un dossier du NAS. Avant chaque transfert, l’administrateur peut vérifier les titres, les catégories et les chemins proposés. L’extension signale les conflits, suit l’avancement du lot en arrière-plan et demande une analyse de la médiathèque à la fin.
 
-**Version 1.3.1 · Testée sur Jellyfin 12.4.0 · Interface en français**
+**Version 1.3.2 · Testée sur Jellyfin 12.4.0 · Interface en français**
 
 | Fonction | Comportement |
 | --- | --- |
@@ -27,7 +29,7 @@ Si Import est déjà installé manuellement, ajouter simplement le dépôt pour 
 
 ### Installation manuelle
 
-Télécharger [Import-1.3.1.zip](https://github.com/Nounours-82/jellyfin-import/releases/download/v1.3.1/Import-1.3.1.zip), le décompresser dans un nouveau sous-dossier `NasImport` du répertoire des extensions de Jellyfin et redémarrer le serveur. La DLL et `meta.json` doivent être directement dans ce sous-dossier.
+Télécharger [Import-1.3.2.zip](https://github.com/Nounours-82/jellyfin-import/releases/download/v1.3.2/Import-1.3.2.zip), le décompresser dans un nouveau sous-dossier `NasImport` du répertoire des extensions de Jellyfin et redémarrer le serveur. La DLL et `meta.json` doivent être directement dans ce sous-dossier.
 
 ## Premier import
 

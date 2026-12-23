@@ -1,0 +1,12 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96" aria-hidden="true">
+  <defs>
+    <linearGradient id="niDrop" x2=".42" y2="1">
+      <stop stop-color="#83ffe2"/><stop offset="1" stop-color="#24baff"/>
+    </linearGradient>
+    <linearGradient id="niTray" x2="1" y2=".2">
+      <stop stop-color="#ba84ff"/><stop offset="1" stop-color="#617eff"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#niTray)" d="M6 57a6 6 0 0 1 12 0v11a9 9 0 0 0 9 9h42a9 9 0 0 0 9-9V57a6 6 0 0 1 12 0v11a21 21 0 0 1-21 21H27A21 21 0 0 1 6 68Z"/>
+  <path fill="url(#niDrop)" fill-rule="evenodd" d="M36 6h24a6 6 0 0 1 6 6v18h10c5 0 7 6 4 9L53 67a7 7 0 0 1-10 0L16 39c-3-3-1-9 4-9h10V12a6 6 0 0 1 6-6ZM41 24v22c0 2 2 3 4 2l16-10c2.5-1.6 2.5-4.4 0-6L45 22c-2-1-4 0-4 2Z"/>
+</svg>
