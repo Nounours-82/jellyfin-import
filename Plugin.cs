@@ -44,8 +44,10 @@ public sealed class ImportController(ILibraryManager library, MediaBrowser.Contr
         int Index = -1, int Phase = 0, long Bytes = 0, string? Error = null);
     private static volatile Snapshot? current;
 
+    private static readonly string PluginVersion = typeof(Plugin).Assembly.GetName().Version!.ToString(3);
+
     [HttpGet("progress")]
-    public IActionResult Progress() => Ok(new { job = current });
+    public IActionResult Progress() => Ok(new { job = current, version = PluginVersion });
 
     [HttpPost("acknowledge")]
     public IActionResult Acknowledge([FromQuery] Guid id)

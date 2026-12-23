@@ -35,7 +35,7 @@
   </defs>
   <path fill="url(#niTray)" d="M6 57a6 6 0 0 1 12 0v11a9 9 0 0 0 9 9h42a9 9 0 0 0 9-9V57a6 6 0 0 1 12 0v11a21 21 0 0 1-21 21H27A21 21 0 0 1 6 68Z"/>
   <path fill="url(#niDrop)" fill-rule="evenodd" d="M36 6h24a6 6 0 0 1 6 6v18h10c5 0 7 6 4 9L53 67a7 7 0 0 1-10 0L16 39c-3-3-1-9 4-9h10V12a6 6 0 0 1 6-6ZM41 24v22c0 2 2 3 4 2l16-10c2.5-1.6 2.5-4.4 0-6L45 22c-2-1-4 0-4 2Z"/>
-</svg>Import</h1><span class="tag" id="niMode">Connexion…</span></header>
+</svg>Import<span id="niVersion" class="tag" style="font-size:.42em;letter-spacing:normal;white-space:nowrap" title="Version installée" hidden></span></h1><span class="tag" id="niMode">Connexion…</span></header>
 <section class="panel hero">
 <div class="line"><h2 id="niTitle">En attente d’analyse</h2><span id="niPct">0 %</span></div>
 <div class="track" role="progressbar" aria-label="Progression du lot"><div id="niBar"></div></div>
@@ -138,8 +138,10 @@ function schedule(){clearTimeout(timer);if(visible)timer=setTimeout(poll,1200);}
 async function poll(opening=false){
  const stamp=generation;
  try{
-  const {job}=await request('progress');
+  const {job,version}=await request('progress');
   if(stamp!==generation||!visible)return;
+  el('Version').hidden=!version;
+  say('Version',version?'v'+version:'');
   const success=job&&!job.running&&!job.error&&job.rows.every(done);
   key=null;render(opening&&success?{}:job||{});
   if(job?.running)schedule();
