@@ -1,0 +1,15 @@
+{
+    "name":  "Import",
+    "guid":  "82645dd1-2cd1-4fc6-8427-82050aa62a95",
+    "version":  "1.3.0.0",
+    "targetAbi":  "12.4.0.0",
+    "category":  "General",
+    "description":  "Prévisualisez le classement des films, séries et films d’animation. Identifiez les titres français avec TMDb, renommez les vidéos et suivez leur transfert en arrière-plan. Import évite les écrasements et privilégie le déplacement local sous Linux lorsque le stockage le permet.",
+    "overview":  "Importez et classez les films et séries de votre NAS depuis Jellyfin.",
+    "status":  "Active",
+    "autoUpdate":  false,
+    "assemblies":  [
+
+                   ],
+    "owner":  "Nounours-82"
+}

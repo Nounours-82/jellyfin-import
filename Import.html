@@ -1,0 +1,175 @@
+﻿<!doctype html>
+<html><head><title>Import</title></head><body>
+<div id="nasImportPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-checkbox">
+<style>
+#nasImportPage .ni{max-width:980px;margin:auto;padding:2em 5% 6em;--cyan:#69e3ff;--muted:#b0bfd2;color:#f5f8ff;background:#101722;border-radius:22px}
+.ni header,.ni .line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.ni h1,.ni h2,.ni p{margin:0}.ni h1{font-size:2em;letter-spacing:-.04em}.ni h2{font-size:1.15em}
+.ni small,.ni p{color:var(--muted);font-size:.9em;line-height:1.55}
+.ni .panel{border:1px solid #ffffff1f;border-radius:18px;padding:1.35em;margin:1.3em 0;background:#192434}
+.ni .hero{background:radial-gradient(ellipse at top right,#16445b,transparent 65%),#192434}
+.ni .tag{font-size:.78em;font-weight:600;background:#69e3ff15;color:var(--cyan);border-radius:24px;padding:.52em 1em}
+.ni .numbers{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:1.5em}
+.ni .numbers b{display:block;font-size:clamp(1rem,3vw,1.55rem);margin-top:.25em;font-variant-numeric:tabular-nums}
+.ni .track{height:12px;border-radius:10px;background:#ffffff1a;overflow:hidden;margin:1em 0}
+.ni .track div{height:100%;width:0;background:linear-gradient(90deg,#8672ff,#2fc4ff,#68f0d7);transition:width .5s}
+.ni #niPct{font-size:2em;font-weight:700;color:var(--cyan)}
+.ni summary{cursor:pointer;overflow-wrap:anywhere}.ni details[open]>summary{margin-bottom:1em}
+.ni fieldset{padding:0;border:0;min-width:0;margin:0}.ni input[type=text]{background:#101722;color:white;border:1px solid #51637a;border-radius:8px;width:100%;box-sizing:border-box;padding:.75em;margin:.4em 0 1em}
+.ni button{cursor:pointer;border:none;border-radius:10px;background:#32455c;color:white;font:inherit;font-weight:600;padding:.8em 1.15em}
+.ni button:disabled{opacity:.48;cursor:default}.ni #niApply{background:#69e3ff;color:#081b2a}
+.ni .item{border-top:1px solid #ffffff1a;padding:1em 0;overflow-wrap:anywhere}.ni .item summary{display:flex;gap:.8em;align-items:center}
+.ni .item strong{flex:1;min-width:0;font-size:.95em}.ni .item small{display:block}.ni .good{color:#74efd0}.ni .warn{color:#ffd593}
+.ni #niCurrent{margin-top:1.4em;overflow-wrap:anywhere}.ni #niMessage{margin:1em 0}.ni #niFileBar{background:#68e0ff}
+@media(max-width:600px){.ni .item summary{flex-wrap:wrap}.ni .item strong{flex-basis:100%}.ni .panel{padding:1em}.ni .numbers small{font-size:.75em}}
+</style>
+<div data-role="content"><div class="content-primary"><div class="ni">
+<header><h1>Import</h1><span class="tag" id="niMode">Connexion…</span></header>
+<section class="panel hero">
+<div class="line"><h2 id="niTitle">En attente d’analyse</h2><span id="niPct">0 %</span></div>
+<div class="track" role="progressbar" aria-label="Progression du lot"><div id="niBar"></div></div>
+<div class="numbers"><div><small>Vidéos traitées</small><b id="niCount">0 / 0</b></div><div><small>Volume du lot</small><b id="niSize">—</b></div><div><small>À vérifier</small><b id="niIssues">0</b></div></div>
+<div id="niCurrent" hidden><div class="line"><strong id="niName"></strong><small id="niStep"></small></div>
+<div class="track" style="height:5px" role="progressbar" aria-label="Progression du fichier"><div id="niFileBar"></div></div>
+<p id="niBytes"></p></div>
+</section>
+<form><fieldset disabled>
+<details class="panel" id="niSettings"><summary>Dossiers et mode d’import</summary>
+<label>Source sur le NAS<input type="text" name="Input" required></label>
+<label>Films<input type="text" name="Movies" required></label>
+<label>Séries<input type="text" name="Shows" required></label>
+<label>Films d’animation japonais<input type="text" name="Anime"></label>
+<label>Autres films d’animation<input type="text" name="Cartoons"></label>
+<label><input type="checkbox" name="UseTmdb"> Identifier avec TMDb et demander les titres français</label>
+<p>Jellyfin transmet à TMDb le titre et, pour les films, l’année. Les séries animées restent dans Séries. Les correspondances incertaines sont exclues.</p><br>
+<label><input type="checkbox" name="Move"> Déplacer sur le NAS sans recopier si possible, sinon copier et vérifier avant suppression</label>
+<p>Les sous-titres externes restent dans le dossier source.</p></details>
+<div class="line"><button type="submit">Enregistrer et analyser</button><button type="button" id="niApply" disabled>Importer</button></div>
+</fieldset></form><small id="niCatalog"></small>
+<p id="niMessage" role="status"></p>
+<div class="line"><h2 id="niListTitle">Fichiers</h2><label><input type="checkbox" id="niFilter"> À vérifier uniquement</label></div>
+<div id="niList" style="margin-top:1em"></div>
+</div></div></div>
+<script>
+(function(){
+const page=document.getElementById('nasImportPage'), el=id=>page.querySelector('#ni'+id),
+form=page.querySelector('form'), fields=form.elements, group=page.querySelector('fieldset'),
+guid='82645dd1-2cd1-4fc6-8427-82050aa62a95', paths=['Input','Movies','Shows','Anime','Cartoons'],
+say=(id,v)=>el(id).textContent=v, size=n=>(n/1e9).toLocaleString('fr-FR',{maximumFractionDigits:2})+' Go',
+base=p=>p.split(/[\\/]/).pop(), done=r=>['Copié','Déplacé'].includes(r.status),
+failed=r=>r.status.startsWith('Erreur'), issue=r=>!done(r)&&r.status!=='Prêt',
+request=async(path,post=false)=>{
+ const raw=await ApiClient.ajax({type:post?'POST':'GET',url:ApiClient.getUrl('NasImport/'+path),dataType:'json'});
+ // Jellyfin preserves PascalCase on nested .NET records.
+ function normalize(value){
+  if(Array.isArray(value))return value.map(normalize);
+  if(!value||typeof value!=='object')return value;
+  return Object.fromEntries(Object.entries(value).map(([k,v])=>[k[0].toLowerCase()+k.slice(1),normalize(v)]));
+ }
+ const result=normalize(raw);
+ const rows=result.job?.rows||result.rows||[];
+ if(rows.some(r=>typeof r.status!=='string'||typeof r.source!=='string'||!Number.isFinite(r.size)))
+  throw new Error('Données de fichier incomplètes. Relancez l’analyse.');
+ return result;
+};
+let config,key,timer,visible=false,last='',state={},generation=0;
+function bar(id,x){
+ const n=Math.min(100,Math.max(0,Math.floor(x*100)));
+ el(id).style.width=n+'%';el(id).parentNode.setAttribute('aria-valuenow',n);return n+' %';
+}
+function render(job,preview=false){
+ state=job;
+ const rows=job.rows||[], active=rows[job.index], running=!!job.running,
+ batch=rows.filter(r=>!issue(r)||failed(r)), finished=batch.filter(r=>done(r)||failed(r)),
+ sum=a=>a.reduce((n,r)=>n+r.size,0), total=sum(batch), errors=rows.filter(issue).length,
+ fraction=active&&job.phase!==3?Math.min(.9999,(job.phase+job.bytes/active.size)/3):0;
+ group.disabled=running||!config;
+ el('Apply').disabled=!key||!batch.length;
+ const move=job.move??fields.Move.checked;
+ say('Catalog',fields.UseTmdb.checked?'TMDb · Titres français et classement par genre':'Classement par nom de fichier');
+ say('Mode',move?'Déplacement':'Copie');say('Apply',(move?'Déplacer':'Copier')+(preview?' · '+batch.length:''));
+ say('Title',running?'Import en cours':preview?'Aperçu du lot':job.error?'Import interrompu':job.id?(errors?'Terminé avec alertes':'Import terminé'):'En attente d’analyse');
+ say('Pct',bar('Bar',total?(sum(finished)+(active?fraction*active.size:0))/total:0));
+ say('Count',finished.length+' / '+batch.length);say('Size',size(total));say('Issues',errors);
+ el('Current').hidden=!active;
+ if(active){
+  say('Name',base(active.target));
+  say('Step',['Copie','Vérification de la source','Vérification de la copie','Déplacement natif'][job.phase]+' · '+bar('FileBar',fraction));
+  say('Bytes',job.phase===3?'Opération sur le système de fichiers du NAS':size(job.bytes)+' sur '+size(active.size)+' pour cette étape');
+ }
+ say('Message',job.error||(running?'Le transfert continue si vous quittez cette page. Gardez le serveur allumé.':preview?'Vérifiez les destinations avant de confirmer. Seules les vidéos prêtes seront importées.':job.id?rows.filter(done).length+' vidéo(s) importée(s). Analyse de la médiathèque demandée.':'Analysez le dossier pour prévisualiser les destinations.'));
+ say('ListTitle','Fichiers · '+rows.length);
+ const mark=[job.id,key,job.index,running,el('Filter').checked,rows.length].join('/');
+ if(mark===last)return;
+ last=mark;
+ const list=el('List');list.replaceChildren();
+ for(const r of rows){
+  if(el('Filter').checked&&!issue(r))continue;
+  const item=document.createElement('details');item.className='item';
+  const head=document.createElement('summary');item.append(head);
+  function add(parent,tag,value,cls=''){const e=document.createElement(tag);e.className=cls;e.textContent=value;parent.append(e);}
+  if(r.category)add(head,'span',r.category,'tag');
+  add(head,'strong',base(r.target||r.source));add(head,'small',size(r.size));
+  add(head,'span',r===active?'En cours':failed(r)?'Erreur':r.status,'tag '+(issue(r)?'warn':done(r)?'good':''));
+  add(item,'small','Source · '+r.source);add(item,'small','Destination · '+(r.target||'À préciser'));
+  if(r.method)add(item,'small','Méthode · '+r.method,'good');
+  if(r.tmdb){
+   const link=document.createElement('a');link.href='https://www.themoviedb.org/'+r.tmdb+'?language=fr-FR';
+   link.target='_blank';link.rel='noopener noreferrer';link.textContent='Voir la fiche TMDb ↗';link.style.color='#69e3ff';item.append(link);
+  }
+  if(failed(r))add(item,'p',r.status,'warn');list.append(item);
+ }
+}
+function schedule(){clearTimeout(timer);if(visible)timer=setTimeout(poll,1200);}
+async function poll(){
+ const stamp=generation;
+ try{
+  const {job}=await request('progress');
+  if(stamp!==generation||!visible)return;
+  key=null;render(job||{});
+  if(job?.running)schedule();
+ }catch(e){if(stamp===generation){say('Message','Connexion interrompue. Nouvelle tentative…');schedule();}}
+}
+page.addEventListener('pageshow',async()=>{
+ visible=true;generation++;group.disabled=true;key=null;
+ try{
+  config=await ApiClient.getPluginConfiguration(guid);
+  paths.forEach(k=>fields[k].value=config[k]||'');
+  fields.UseTmdb.checked=!!config.UseTmdb;
+  fields.Move.checked=config.Move;
+  el('Settings').open=paths.slice(0,config.UseTmdb?5:3).some(k=>!config[k]);
+  await poll();
+ }catch(e){say('Message','Configuration inaccessible. Rechargez la page.');}
+});
+page.addEventListener('pagehide',()=>{visible=false;generation++;clearTimeout(timer);});
+form.oninput=()=>{key=null;render({});};
+el('Filter').onchange=()=>render(state,!!key);
+async function submit(id){
+ const stamp=++generation;
+ clearTimeout(timer);group.disabled=true;key=null;
+ say('Message',id?'Démarrage…':fields.UseTmdb.checked?'Identification des titres avec TMDb…':'Analyse du dossier…');
+ try{
+  if(!id){
+   paths.forEach(k=>config[k]=fields[k].value.trim());
+   config.UseTmdb=fields.UseTmdb.checked;
+   config.Move=fields.Move.checked;
+   await ApiClient.updatePluginConfiguration(guid,config);
+  }
+  const data=await request('run'+(id?'?id='+encodeURIComponent(id):''),true);
+  if(stamp!==generation)return;
+  if(id){render(data.job);schedule();}
+  else{
+   if(data.move!==fields.Move.checked)throw new Error('Mode modifié. Rechargez la page.');
+   key=data.key;render(data,true);
+  }
+ }catch(e){
+  if(stamp!==generation)return;
+  render({});
+  say('Message',e.responseText||(typeof e.text==='function'&&await e.text())||e.message||'Échec de la demande. Vérifiez les chemins et les droits.');
+  if(id||e.status===409)schedule();
+ }
+}
+form.onsubmit=e=>{e.preventDefault();submit();};
+el('Apply').onclick=()=>{if(key&&(!fields.Move.checked||window.confirm('Déplacer les vidéos vers les destinations indiquées ? Elles quitteront le dossier d’import. Si le déplacement natif est indisponible, la copie sera vérifiée avant suppression.')))submit(key);};
+})();
+</script></div></body></html>

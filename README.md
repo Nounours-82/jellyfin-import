@@ -1,0 +1,60 @@
+﻿# Import pour Jellyfin
+
+Import classe les films et les épisodes déposés dans un dossier du NAS. Avant chaque transfert, l’administrateur peut vérifier les titres, les catégories et les chemins proposés. L’extension signale les conflits, suit l’avancement du lot en arrière-plan et demande une analyse de la médiathèque à la fin.
+
+**Version 1.3.0 · Testée sur Jellyfin 12.4.0 · Interface en français**
+
+| Fonction | Comportement |
+| --- | --- |
+| Identification | Lecture des noms de fichiers ou recherche facultative des titres français avec le fournisseur TMDb de Jellyfin |
+| Classement | Films, saisons de séries, films d’animation japonais et autres films d’animation |
+| Transfert | Copie vérifiée par défaut, déplacement natif sous Linux lorsque le stockage le permet |
+| Suivi | Progression du lot et de chaque fichier, filtre des erreurs et liens vers les fiches TMDb |
+
+## Installer depuis le catalogue Jellyfin
+
+1. Dans le tableau de bord administrateur, ouvrir **Extensions → Dépôts**, puis ajouter un dépôt nommé **Import**.
+2. Coller cette adresse dans le champ URL et enregistrer.
+
+```text
+https://raw.githubusercontent.com/Nounours-82/jellyfin-import/main/manifest.json
+```
+
+3. Ouvrir le **Catalogue**, sélectionner **Import** de **Nounours-82**, puis installer l’extension.
+4. Redémarrer Jellyfin et ouvrir **Import** dans le tableau de bord.
+
+Si Import 1.3.0 est déjà installé manuellement, ajouter simplement le dépôt pour accéder aux prochaines versions. Éviter d’installer deux exemplaires de la même extension.
+
+### Installation manuelle
+
+Télécharger [Import-1.3.0.zip](https://github.com/Nounours-82/jellyfin-import/releases/download/v1.3.0/Import-1.3.0.zip), le décompresser dans un nouveau sous-dossier `NasImport` du répertoire des extensions de Jellyfin et redémarrer le serveur. La DLL et `meta.json` doivent être directement dans ce sous-dossier.
+
+## Premier import
+
+1. Ouvrir Import dans le tableau de bord administrateur. Sélectionner trois dossiers existants et séparés. Exemple sous Docker, monter les partages dans le conteneur et saisir /nas/import, /nas/films et /nas/series. Sous Windows, utiliser les chemins UNC accessibles au compte du service. Éviter les alias vers le même stockage et les liens.
+2. Déclarer les deux destinations dans Jellyfin comme bibliothèques Films et Séries. Le dossier d'import doit rester hors des bibliothèques. Accorder au service la lecture de la source et l'écriture des destinations. Le déplacement nécessite en plus le droit de supprimer les sources.
+3. Cliquer sur **Enregistrer et analyser**. Relire chaque destination. Toutes les lignes « Prêt » seront traitées. Corriger les noms ou retirer du dossier les vidéos indésirables avant de relancer l'analyse. Commencer en copie avec un petit lot. La page peut être fermée pendant le transfert. Rouvrez Import pour retrouver le suivi. L’état reste en mémoire jusqu’au prochain lancement ou redémarrage du serveur. Après redémarrage, refaire une analyse. La progression pondère les fichiers par taille. Un déplacement natif avance par fichier. Une copie comprend trois étapes (écriture et deux relectures). Les erreurs comptent comme fichiers traités et sont signalées dans le bilan. Une analyse Jellyfin est demandée après transfert.
+
+## Règles et limites
+
+- Dune.2021.1080p.mkv → Dune (2021)/Dune (2021).mkv
+- Dark.S1E2.mp4 → Dark/Season 01/Dark - S01E02.mp4
+- Analyse récursive manuelle des vidéos mkv, mp4, avi, m4v, mov, ts, webm, mpg et mpeg. Sans TMDb, le titre vient uniquement du nom du fichier. Les suffixes techniques sont retirés. Vérifier particulièrement les titres contenant des années et les épisodes multiples.
+- Les fichiers cachés, liens rencontrés pendant le parcours et fichiers annexes sont ignorés. Les sous-titres externes, affiches et NFO restent à la source. Les dossiers vides restent en place.
+- Les vidéos vides ou modifiées depuis moins de cinq minutes, les noms non reconnus et les conflits de chemin sont bloqués. Déposer uniquement des fichiers terminés dans un dossier de confiance. Ne pas modifier les fichiers pendant l'import.
+- En mode déplacement sous Linux, l’extension tente un renommage sans écrasement, puis un lien physique si le montage ne prend pas en charge le renommage protégé. Le NAS crée alors le nouveau nom du même fichier. L’extension contrôle les chemins, la taille et la date avant de supprimer l’ancien nom, sans transférer les données ni recalculer leur empreinte. Les permissions du fichier sont conservées. Une interruption peut laisser les deux noms. Le détail de chaque vidéo indique la méthode utilisée.
+- En mode copie ou si les volumes diffèrent ou ne permettent pas cette optimisation, copie temporaire dans la destination, relecture et comparaison SHA-256, puis publication sans écrasement. En déplacement, suppression de la source ensuite. Une erreur de suppression peut laisser les deux copies. Après une interruption, contrôler les deux dossiers et les éventuels fichiers .part avant de reprendre. Une copie déjà publiée ne sera pas supprimée de la source lors d'un second passage en déplacement.
+- Un seul aperçu actif pour le serveur. Les gros lots peuvent dépasser le délai du proxy HTTP. En cas de coupure, refaire un aperçu.
+
+## Identification via TMDb
+
+Dans « Dossiers et mode d’import », renseigner les deux destinations supplémentaires et activer TMDb. Les cinq dossiers doivent être distincts et non imbriqués. Le fournisseur TheMovieDb de Jellyfin reçoit le titre et, pour les films, l’année. La recherche demande les métadonnées en français. Si la traduction manque, le fournisseur peut retourner le titre original. Cliquer sur une ligne pour consulter la fiche TMDb.
+
+- Les films du genre Animation de langue originale japonaise ou produits au Japon vont dans Animé. Les autres films du genre Animation vont dans Dessin Animé.
+- Les autres films restent dans Films. Toutes les séries vont dans Séries, avec une catégorie indiquant les séries animées. L’identification porte sur la série, pas sur la validité de chaque épisode ou saison.
+- La comparaison des titres français et originaux ignore la ponctuation, la casse et les accents. L’année des films doit correspondre. Les correspondances multiples, absentes ou insuffisamment documentées sont bloquées. Préciser le titre ou désactiver TMDb pour revenir au classement par nom.
+- La confirmation vérifie de nouveau le plan. Si un nom ou une destination change, refaire l’analyse. Les doublons sont détectés par chemin de destination, pas par identifiant dans toute la bibliothèque.
+
+## Développement
+
+Avec le SDK .NET 10, exécuter `dotnet build -c Release` puis `dotnet run --project tests`. Le script `package.ps1` prépare le ZIP et le manifeste dans le dossier du projet. Publier le ZIP en pièce jointe de la version GitHub correspondante avant de mettre à jour le manifeste sur `main`.
