@@ -12,6 +12,11 @@ internal sealed class Catalog(IProviderManager manager, CancellationToken token)
     static string Key(string value) => Regex.Replace(value.Normalize(NormalizationForm.FormD)
         .ToLowerInvariant().Replace("&", "and"), @"[^\p{L}\p{N}]", "");
 
+    static MatchInfo Describe(BaseItem item, string id) => new(item.Name, id,
+        item.Genres.Any(g => Key(g) == "animation"),
+        item.OriginalLanguage == "ja" || item.ProductionLocations.Any(x => x is "Japan" or "Japon" or "JP"),
+        item.ProductionYear);
+
     public Task<MatchInfo?> Find(Search q) => q.Series
         ? Lookup<Series,SeriesInfo>(q, new Series())
         : Lookup<Movie,MovieInfo>(q, new Movie());
@@ -27,6 +32,17 @@ internal sealed class Catalog(IProviderManager manager, CancellationToken token)
         limit.CancelAfter(TimeSpan.FromSeconds(20));
         try
         {
+            if (q.OverrideId != null)
+            {
+                var manual = new U { MetadataLanguage = "fr", MetadataCountryCode = "FR" };
+                manual.ProviderIds["Tmdb"] = q.OverrideId;
+                var response = await provider.GetMetadata(manual, limit.Token);
+                var selected = response.Item;
+                if (!response.HasMetadata || selected == null || selected.ProviderIds.GetValueOrDefault("Tmdb") != q.OverrideId
+                    || string.IsNullOrWhiteSpace(selected.Name) || selected.Genres.Length == 0
+                    || (!q.Series && selected.ProductionYear is not (>= 1000 and <= 9999))) return null;
+                return Describe(selected, q.OverrideId);
+            }
             var results = await provider.GetSearchResults(Info(), limit.Token);
             var ids = results.Where(x => q.Year == null || x.ProductionYear == q.Year)
                 .Select(x => x.ProviderIds.GetValueOrDefault("Tmdb"))
@@ -43,9 +59,7 @@ internal sealed class Catalog(IProviderManager manager, CancellationToken token)
                 if (q.Year != null && item.ProductionYear != q.Year) continue;
                 if (Key(q.Title) != Key(item.Name) && Key(q.Title) != Key(item.OriginalTitle ?? "")) continue;
                 if (found != null || item.Genres.Length == 0) return null;
-                var animated = item.Genres.Any(g=>Key(g)=="animation");
-                var japanese = item.OriginalLanguage == "ja" || item.ProductionLocations.Any(x=>x is "Japan" or "Japon" or "JP");
-                found = new(item.Name,id!,animated,japanese);
+                found = Describe(item, id!);
             }
             return found;
         }

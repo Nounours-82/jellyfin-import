@@ -38,7 +38,7 @@ public sealed class Plugin : BasePlugin<Settings>, IHasWebPages
 public sealed class ImportController(ILibraryManager library, MediaBrowser.Controller.Providers.IProviderManager providers, Microsoft.Extensions.Hosting.IHostApplicationLifetime lifetime) : ControllerBase
 {
     static readonly SemaphoreSlim Gate = new(1,1);
-    static (Guid Id, bool Move, Entry[] Rows)? preview;
+    static (Guid Id, bool Move, Entry[] Rows, Dictionary<string,string> Overrides)? preview;
 
     private sealed record Snapshot(Guid Id, bool Running, bool Move, Entry[] Rows,
         int Index = -1, int Phase = 0, long Bytes = 0, string? Error = null);
@@ -64,7 +64,8 @@ public sealed class ImportController(ILibraryManager library, MediaBrowser.Contr
     }
 
     [HttpPost("run")]
-    public async Task<IActionResult> Run([FromQuery] Guid? id, CancellationToken token)
+    public async Task<IActionResult> Run([FromQuery] Guid? id, CancellationToken token,
+        [FromQuery] Guid? revise, [FromQuery] int? index, [FromQuery] int? tmdb, [FromQuery] bool allSeasons = false)
     {
         if (!await Gate.WaitAsync(0, token)) return Conflict("Import déjà en cours");
         bool handedOff = false;
@@ -72,12 +73,31 @@ public sealed class ImportController(ILibraryManager library, MediaBrowser.Contr
         {
             var c = Plugin.Instance.Configuration;
             var rows = Importer.Plan(c.Input, c.Movies, c.Shows, c.UseTmdb ? [c.Anime,c.Cartoons] : []);
+            var overrides = new Dictionary<string,string>();
+            Entry? selected = null;
+            if (id != null || revise != null)
+            {
+                if (preview is not {} prior || prior.Id != (revise ?? id) || prior.Move != c.Move
+                    || !rows.Select(r => (r.Source,r.Size,r.Modified)).SequenceEqual(prior.Rows.Select(r => (r.Source,r.Size,r.Modified))))
+                    return Conflict("Aperçu périmé, relancez l’analyse.");
+                overrides = new(prior.Overrides);
+                if (revise != null)
+                {
+                    if (id != null || !c.UseTmdb || index is not >= 0 || index >= rows.Length || tmdb is not > 0)
+                        return BadRequest("Correction TMDb invalide.");
+                    selected = prior.Rows[index.Value];
+                    if (selected.Category == null) return BadRequest("Fichier non identifiable.");
+                    Importer.SetTmdb(prior.Rows, index.Value, tmdb.Value.ToString(System.Globalization.CultureInfo.InvariantCulture), allSeasons, overrides);
+                }
+            }
             if (c.UseTmdb)
-                rows = await Importer.Identify(rows, c.Movies, c.Shows, c.Anime, c.Cartoons, new Catalog(providers,token).Find);
+                rows = await Importer.Identify(rows, c.Movies, c.Shows, c.Anime, c.Cartoons, new Catalog(providers,token).Find, overrides);
+            if (selected != null && rows[index!.Value].Tmdb == null)
+                return BadRequest("Fiche TMDb introuvable ou incomplète. Vérifiez le numéro et le type de fiche.");
             if (id == null)
             {
                 var key = Guid.NewGuid();
-                preview = (key, c.Move, rows);
+                preview = (key, c.Move, rows, overrides);
                 return Ok(new { key, rows, move = c.Move });
             }
             if (preview is not {} p || p.Id != id || p.Move != c.Move || !rows.SequenceEqual(p.Rows))

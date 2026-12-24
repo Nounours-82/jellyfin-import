@@ -4,7 +4,9 @@
 
 Import classe les films et les épisodes déposés dans un dossier du NAS. Avant chaque transfert, l’administrateur peut vérifier les titres, les catégories et les chemins proposés. L’extension signale les conflits, suit l’avancement du lot en arrière-plan et demande une analyse de la médiathèque à la fin.
 
-**Version 1.3.3 · Testée sur Jellyfin 12.4.0 · Interface en français**
+**Version 1.3.5 · Testée sur Jellyfin 12.4.0 · Interface en français**
+
+Dans l’aperçu avec TMDb activé, utilisez **Choisir une fiche TMDb** ou **Modifier TMDb** pour saisir un numéro ou coller le lien du film ou de la série. Vérifiez la nouvelle destination avant d’importer. Pour les séries, indiquez la fiche globale de la série. Choisissez un épisode ou tous les épisodes du lot portant le même titre dans leur nom de fichier, toutes saisons confondues. Une correction groupée remplace les corrections individuelles de cette série. Les corrections disparaissent à la prochaine analyse.
 
 | Fonction | Comportement |
 | --- | --- |
@@ -29,7 +31,7 @@ Si Import est déjà installé manuellement, ajouter simplement le dépôt pour 
 
 ### Installation manuelle
 
-Télécharger [Import-1.3.3.zip](https://github.com/Nounours-82/jellyfin-import/releases/download/v1.3.3/Import-1.3.3.zip), le décompresser dans un nouveau sous-dossier `NasImport` du répertoire des extensions de Jellyfin et redémarrer le serveur. La DLL et `meta.json` doivent être directement dans ce sous-dossier.
+Télécharger [Import-1.3.5.zip](https://github.com/Nounours-82/jellyfin-import/releases/download/v1.3.5/Import-1.3.5.zip), le décompresser dans un nouveau sous-dossier `NasImport` du répertoire des extensions de Jellyfin et redémarrer le serveur. La DLL et `meta.json` doivent être directement dans ce sous-dossier.
 
 ## Premier import
 

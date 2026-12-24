@@ -68,6 +68,27 @@ try
     Assert(identified.Single(r=>r.Tmdb=="movie/4").Target!.StartsWith(movies));
     Assert(identified.Count(r=>r.Target==null && r.Status!="Prêt")==1);
     Assert(identified.Any(r=>r.Target==Path.Combine(shows,"Série - Test","Season 01","Série - Test - S01E02.mkv")));
+    var source = identified.Single(r => r.Target == null).Source;
+    var corrected = await Importer.Identify(batch.ToArray(),movies,shows,anime,cartoons,
+        q => Task.FromResult<MatchInfo?>(q.OverrideId == "42" ? new("Correction","42",false,false,2001) : null),
+        new Dictionary<string,string> { [source] = "42" });
+    Assert(corrected.Single(r => r.Tmdb == "movie/42").Target!.Contains("Correction (2001)"));
+    foreach (var name in new[]{"Dark.S02E01.mkv","Dark.Matter.S01E01.mkv"})
+        batch.Add(new Entry(name,Importer.Destination(name,movies,shows),"Prêt",10,0));
+    var unknown = await Importer.Identify(batch.ToArray(),movies,shows,anime,cartoons,
+        _ => Task.FromResult<MatchInfo?>(null));
+    var manual = new Dictionary<string,string>();
+    var episode = Array.FindIndex(unknown, r => r.Source == "Dark.S01E02.mkv");
+    Importer.SetTmdb(unknown,episode,"10",false,manual);
+    Assert(manual.Count == 1 && manual["Dark.S01E02.mkv"] == "10");
+    Importer.SetTmdb(unknown,episode,"20",true,manual);
+    Assert(manual.Count == 3 && !manual.ContainsKey("Dark.Matter.S01E01.mkv"));
+    var seriesRows = await Importer.Identify(batch.ToArray(),movies,shows,anime,cartoons,
+        q => Task.FromResult<MatchInfo?>(q.OverrideId == "20" ? new("Titre","20",false,false) : null),manual);
+    Assert(seriesRows.Count(r => r.Tmdb == "tv/20") == 3);
+    Assert(seriesRows.Any(r => r.Target == Path.Combine(shows,"Titre","Season 02","Titre - S02E01.mkv")));
+    Importer.SetTmdb(seriesRows,episode,"30",false,manual);
+    Assert(manual.Values.Count(v => v == "20") == 2);
     Console.WriteLine("OK");
 }
 finally {root.Delete(true);}

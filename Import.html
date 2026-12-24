@@ -131,6 +131,23 @@ function render(job,preview=false){
    const link=document.createElement('a');link.href='https://www.themoviedb.org/'+r.tmdb+'?language=fr-FR';
    link.target='_blank';link.rel='noopener noreferrer';link.textContent='Voir la fiche TMDb ↗';link.style.color='#69e3ff';item.append(link);
   }
+  if(preview&&fields.UseTmdb.checked&&r.category&&(r.tmdb||r.status==='TMDb à confirmer')){
+   const button=document.createElement('button');
+   button.type='button';button.textContent=r.tmdb?'Modifier TMDb':'Choisir une fiche TMDb';
+   if(r.seriesTitle){
+    const count=rows.filter(other=>other.seriesTitle?.toLowerCase()===r.seriesTitle.toLowerCase()).length;
+    button.textContent='Modifier TMDb · Cet épisode uniquement';
+    if(count>1){
+     const all=document.createElement('button');
+     all.type='button';
+     all.textContent='Modifier TMDb · Toute la série ('+count+' épisodes, toutes saisons)';
+     all.onclick=()=>reviseRow(r,rows.indexOf(r),true);
+     item.append(all);
+    }
+   }
+   button.onclick=()=>reviseRow(r,rows.indexOf(r));
+   item.append(button);
+  }
   if(failed(r))add(item,'p',r.status,'warn');list.append(item);
  }
 }
@@ -174,6 +191,29 @@ el('Ack').onclick=async()=>{
 };
 form.oninput=()=>{key=null;render({});};
 el('Filter').onchange=()=>render(state,!!key);
+async function reviseRow(row,index,allSeasons=false){
+ if(!key)return;
+ const series=row.category.startsWith('Série'), type=series?'tv':'movie';
+ const input=window.prompt('Numéro ou lien TMDb '+(series?'de la série':'du film')+' pour '+(allSeasons?'tous les épisodes de « '+row.seriesTitle+' » du lot. Les corrections précédentes de cette série seront remplacées.':base(row.source)),row.tmdb?.split('/')[1]||'');
+ if(input===null)return;
+ const match=input.trim().match(/^(?:https?:\/\/(?:www\.)?themoviedb\.org\/(movie|tv)\/)?([1-9]\d*)(?:-[^/?#\s]+)?\/?(?:[?#].*)?$/i);
+ if(!match||(match[1]&&match[1].toLowerCase()!==type)||Number(match[2])>2147483647){
+  say('Message','Saisissez un numéro ou un lien TMDb valide '+(series?'de série.':'de film.'));return;
+ }
+ const previous=key, stamp=++generation;
+ key=null;group.disabled=true;el('Apply').disabled=true;
+ say('Message','Mise à jour de la fiche TMDb…');
+ try{
+  const data=await request('run?revise='+encodeURIComponent(previous)+'&index='+index+'&tmdb='+match[2]+'&allSeasons='+allSeasons,true);
+  if(stamp!==generation)return;
+  key=data.key;render(data,true);
+  say('Message',allSeasons?'Série mise à jour. Vérifiez les destinations avant l’import.':'Fiche mise à jour. Vérifiez la destination avant l’import.');
+ }catch(e){
+  if(stamp!==generation)return;
+  key=e.status===409?null:previous;render(state,!!key);
+  say('Message',e.responseText||(typeof e.text==='function'&&await e.text())||e.message||'Échec de la correction TMDb.');
+ }
+}
 async function submit(id){
  const stamp=++generation;
  clearTimeout(timer);group.disabled=true;key=null;el('Ack').hidden=true;

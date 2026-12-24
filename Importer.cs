@@ -4,9 +4,9 @@ using System.Runtime.InteropServices;
 
 namespace Jellyfin.Plugin.NasImport;
 
-public record Entry(string Source, string? Target, string Status, long Size, long Modified, string? Category = null, string? Tmdb = null, string? Method = null);
-public record Search(string Title, int? Year, bool Series);
-public record MatchInfo(string Title, string Id, bool Animated, bool Japanese);
+public record Entry(string Source, string? Target, string Status, long Size, long Modified, string? Category = null, string? Tmdb = null, string? Method = null, string? SeriesTitle = null);
+public record Search(string Title, int? Year, bool Series, string? OverrideId = null);
+public record MatchInfo(string Title, string Id, bool Animated, bool Japanese, int? Year = null);
 public static class Importer
 {
     static readonly Regex Episode = new(@"^(.+?)\s+S(\d{1,2})E(\d{1,3})(?:\s.*)?$", RegexOptions.IgnoreCase);
@@ -81,8 +81,23 @@ public static class Importer
             .SelectMany(g => g.Select(r => r.Status == "Prêt" && g.Count() > 1 ? r with { Status = "Conflit" } : r))
             .OrderBy(r => r.Source, StringComparer.Ordinal).ToArray();
 
+    public static void SetTmdb(Entry[] rows, int index, string id, bool allSeasons, Dictionary<string,string> overrides)
+    {
+        var selected = rows[index];
+        if (!allSeasons)
+        {
+            overrides[selected.Source] = id;
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(selected.SeriesTitle))
+            throw new ArgumentException("Sélectionnez un épisode pour corriger une série.");
+        foreach (var row in rows)
+            if (string.Equals(row.SeriesTitle, selected.SeriesTitle, StringComparison.OrdinalIgnoreCase))
+                overrides[row.Source] = id;
+    }
+
     public static async Task<Entry[]> Identify(Entry[] rows, string movies, string shows, string anime, string cartoons,
-        Func<Search,Task<MatchInfo?>> lookup)
+        Func<Search,Task<MatchInfo?>> lookup, IReadOnlyDictionary<string,string>? overrides = null)
     {
         var cache = new Dictionary<Search,MatchInfo?>();
         var result = new List<Entry>();
@@ -97,13 +112,15 @@ public static class Importer
             var series = Episode.IsMatch(Regex.Replace(Path.GetFileNameWithoutExtension(row.Source), @"[._\s]+", " ").Trim());
             var query = series ? new Search(directory.Parent!.Name, null, true)
                 : new Search(directory.Name[..^7], int.Parse(directory.Name[^5..^1]), false);
+            if (overrides != null && overrides.TryGetValue(row.Source, out var manual))
+                query = query with { OverrideId = manual };
             if (!cache.TryGetValue(query, out var item))
                 cache[query] = item = await lookup(query);
             var title = item == null ? "" : Regex.Replace(item.Title, @"\s*[:/\\]+\s*", " - ");
             title = Regex.Replace(Regex.Replace(title, @"[<>""|?*\p{Cc}]", ""), @"\s+", " ").Trim(' ', '.', '-');
             if (title.Length == 0 || item == null)
             {
-                result.Add(row with { Target = null, Status = "TMDb à confirmer", Category = series ? "Série" : "Film" });
+                result.Add(row with { SeriesTitle = series ? query.Title : null, Target = null, Status = "TMDb à confirmer", Category = series ? "Série" : "Film" });
                 continue;
             }
             string category, target;
@@ -117,12 +134,12 @@ public static class Importer
             {
                 category = !item.Animated ? "Film" : item.Japanese ? "Animé japonais" : "Film d’animation";
                 var root = !item.Animated ? movies : item.Japanese ? anime : cartoons;
-                var film = $"{title} ({query.Year})";
+                var film = $"{title} ({item.Year ?? query.Year})";
                 target = Path.Combine(root, film, film + Path.GetExtension(row.Target));
             }
             CheckPath(target);
             result.Add(row with { Target = target, Status = Path.Exists(target) ? "Déjà présent" : "Prêt",
-                Category = category, Tmdb = (series ? "tv/" : "movie/") + item.Id });
+                SeriesTitle = series ? query.Title : null, Category = category, Tmdb = (series ? "tv/" : "movie/") + item.Id });
         }
         return Conflicts(result);
     }
