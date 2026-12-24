@@ -24,7 +24,7 @@ try
     var a = rows.Single(r=>r.Source==film);
     var b = rows.Single(r=>r.Source==ep);
     Assert(a.Target==Path.Combine(movies,"Dune (2021)","Dune (2021).mkv"));
-    Assert(b.Target==Path.Combine(shows,"Dark","Season 01","Dark - S01E02.mp4"));
+    Assert(b.Target==Path.Combine(shows,"Dark","Saison 01","Dark - S01E02.mp4"));
     await Importer.Transfer(a,false,default);
     try { await Importer.Transfer(b,true,new CancellationToken(true)); Assert(false); } catch(OperationCanceledException){}
     Assert(File.Exists(ep) && !File.Exists(b.Target));
@@ -57,17 +57,17 @@ try
         return Task.FromResult<MatchInfo?>(q.Title switch {
             "Totoro" => new("Mon voisin Totoro","1",true,true),
             "Bambi" => new("Bambi","2",true,false),
-            "Dark" => new("Série : Test","3",true,true),
+            "Dark" => new("Série : Test","3",true,true,2017),
             "Drama" => new("Le film","4",false,true),
             _ => null
         });
     });
     Assert(calls==5);
-    Assert(identified.Single(r=>r.Tmdb=="movie/1").Target==Path.Combine(anime,"Mon voisin Totoro (1988)","Mon voisin Totoro (1988).mkv"));
+    Assert(identified.Single(r=>r.Tmdb=="movie/1").Target==Path.Combine(anime,"Mon voisin Totoro (1988) [tmdbid-1]","Mon voisin Totoro (1988).mkv"));
     Assert(identified.Single(r=>r.Tmdb=="movie/2").Target!.StartsWith(cartoons));
     Assert(identified.Single(r=>r.Tmdb=="movie/4").Target!.StartsWith(movies));
     Assert(identified.Count(r=>r.Target==null && r.Status!="Prêt")==1);
-    Assert(identified.Any(r=>r.Target==Path.Combine(shows,"Série - Test","Season 01","Série - Test - S01E02.mkv")));
+    Assert(identified.Any(r=>r.Target==Path.Combine(shows,"Série - Test (2017) [tmdbid-3]","Saison 01","Série - Test - S01E02.mkv")));
     var source = identified.Single(r => r.Target == null).Source;
     var corrected = await Importer.Identify(batch.ToArray(),movies,shows,anime,cartoons,
         q => Task.FromResult<MatchInfo?>(q.OverrideId == "42" ? new("Correction","42",false,false,2001) : null),
@@ -84,9 +84,9 @@ try
     Importer.SetTmdb(unknown,episode,"20",true,manual);
     Assert(manual.Count == 3 && !manual.ContainsKey("Dark.Matter.S01E01.mkv"));
     var seriesRows = await Importer.Identify(batch.ToArray(),movies,shows,anime,cartoons,
-        q => Task.FromResult<MatchInfo?>(q.OverrideId == "20" ? new("Titre","20",false,false) : null),manual);
+        q => Task.FromResult<MatchInfo?>(q.OverrideId == "20" ? new("Titre (2004)","20",false,false,2004) : null),manual);
     Assert(seriesRows.Count(r => r.Tmdb == "tv/20") == 3);
-    Assert(seriesRows.Any(r => r.Target == Path.Combine(shows,"Titre","Season 02","Titre - S02E01.mkv")));
+    Assert(seriesRows.Any(r => r.Target == Path.Combine(shows,"Titre (2004) [tmdbid-20]","Saison 02","Titre - S02E01.mkv")));
     Importer.SetTmdb(seriesRows,episode,"30",false,manual);
     Assert(manual.Values.Count(v => v == "20") == 2);
     var nested = Directory.CreateDirectory(Path.Combine(input,"lot","sous"));
@@ -114,6 +114,61 @@ try
     File.SetLastWriteTimeUtc(second,DateTime.UtcNow.AddHours(-1));
     Importer.DiscardDuplicate([Plan().Single(r => r.Source == second)],0);
     Assert(!File.Exists(second) && File.Exists(existing.Target));
+    var special = Add("Dark.S00E01.mkv");
+    var specialRow = Plan().Single(r => r.Source == special);
+    Task<Entry[]> Special(int? year) => Importer.Identify([specialRow],movies,shows,anime,cartoons,
+        _ => Task.FromResult<MatchInfo?>(new("Dark","70523",false,false,year)));
+    Assert((await Special(null)).Single().Status == "TMDb à confirmer");
+    var planned = (await Special(2017)).Single();
+    Assert(planned.Target == Path.Combine(shows,"Dark (2017) [tmdbid-70523]","Saison 00","Dark - S00E01.mkv"));
+    await Importer.Transfer(planned,false,default);
+    Assert((await Special(2017)).Single().Status == "Déjà présent");
+    var legacy = Directory.CreateDirectory(Path.Combine(shows,"Dark","Season 03"));
+    File.WriteAllText(Path.Combine(legacy.FullName,"Dark - S03E01.mkv"),"ancien");
+    var old = Add("Dark.S03E01.mkv");
+    Assert(Plan().Single(r => r.Source == old).Status == "Déjà présent");
+    var renamed = Directory.CreateDirectory(Path.Combine(shows,"Ancien nom [tmdbid-900]")).FullName;
+    var ep1 = Add("New.S01E01.mkv");
+    var ep2 = Add("New.S01E02.mp4");
+    var ep3 = Add("New.S02E01.mkv");
+    Task<Entry[]> Episodes(string id, string? indexed = null) =>
+        Importer.Identify(Plan().Where(r => r.Source == ep1 || r.Source == ep2 || r.Source == ep3).ToArray(),
+            movies,shows,anime,cartoons,q => Task.FromResult<MatchInfo?>(new("Nouveau",id,false,false,2022)),
+            existing: (tv,refId) => tv && refId == id && indexed != null ? [indexed] : []);
+    foreach (var name in new[]{"S01","Season 01","Saison 1"})
+    {
+        var seasonDir = Directory.CreateDirectory(Path.Combine(renamed,name)).FullName;
+        var prior = Path.Combine(seasonDir,"Autre.S1E1.1080p.avi");
+        File.WriteAllText(prior,"ancienne version");
+        var plan = await Episodes("900");
+        Assert(plan.Single(r => r.Source == ep1) is { Status: "Déjà présent" } found && found.Target == prior);
+        Assert(plan.Single(r => r.Source == ep2).Target == Path.Combine(seasonDir,"Nouveau - S01E02.mp4"));
+        Assert(plan.Single(r => r.Source == ep3).Target == Path.Combine(renamed,"Saison 02","Nouveau - S02E01.mkv"));
+        Directory.Delete(seasonDir,true);
+    }
+    var byDb = Directory.CreateDirectory(Path.Combine(shows,"Sans identifiant")).FullName;
+    Assert((await Episodes("901",byDb)).All(r => r.Target!.StartsWith(byDb)));
+    Assert((await Episodes("900",byDb)).All(r => r.Target == null));
+    Directory.CreateDirectory(Path.Combine(renamed,"S01"));
+    Directory.CreateDirectory(Path.Combine(renamed,"Season 1"));
+    Assert((await Episodes("900")).Count(r => r.Status == "Plusieurs dossiers pour cette saison") == 2);
+    var firstFilm = Add("Uno.2010.mp4");
+    var nextFilm = Add("Deux.2010.mkv");
+    Task<Entry[]> Films(string id, string? indexed = null) =>
+        Importer.Identify(Plan().Where(r => r.Source == firstFilm || r.Source == nextFilm).ToArray(),
+            movies,shows,anime,cartoons,q => Task.FromResult<MatchInfo?>(new("Film",id,false,false,2010)),
+            existing: (tv,refId) => !tv && indexed != null ? [indexed] : []);
+    var filmDir = Directory.CreateDirectory(Path.Combine(anime,"Ancien titre [tmdbid-900]")).FullName;
+    var priorFilm = Path.Combine(filmDir,"Film renommé.avi");
+    File.WriteAllText(priorFilm,"existant");
+    Assert((await Films("900")).All(r => r.Status == "Déjà présent" && r.Target == priorFilm));
+    var flat = Path.Combine(cartoons,"Ancien.mp4");
+    File.WriteAllText(flat,"autre");
+    Assert((await Films("902",flat)).All(r => r.Status == "Déjà présent" && r.Target == flat));
+    var pair = await Films("903");
+    Assert(pair.Length == 2 && pair.All(r => r.Status == "Conflit"));
+    Assert(Importer.DiscardDuplicate(pair,0).Single().Status == "Prêt");
+    Assert(File.Exists(pair[1].Source) && File.Exists(flat) && File.Exists(priorFilm));
     Console.WriteLine("OK");
 }
 finally {root.Delete(true);}

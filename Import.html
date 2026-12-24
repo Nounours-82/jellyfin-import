@@ -51,7 +51,7 @@
 <label>Séries<input type="text" name="Shows" required></label>
 <label>Films d’animation japonais<input type="text" name="Anime"></label>
 <label>Autres films d’animation<input type="text" name="Cartoons"></label>
-<label><input type="checkbox" name="UseTmdb"> Identifier avec TMDb et demander les titres français</label>
+<label><input type="checkbox" name="UseTmdb"> Utiliser TMDb et le format Jellyfin Organizer (titre français, année et identifiant)</label>
 <p>Jellyfin transmet à TMDb le titre et, pour les films, l’année. Les séries animées restent dans Séries. Les correspondances incertaines sont exclues.</p><br>
 <label><input type="checkbox" name="Move"> Déplacer sur le NAS sans recopier si possible, sinon copier et vérifier avant suppression</label>
 <p>Les sous-titres externes restent dans le dossier source.</p></details>
@@ -100,7 +100,7 @@ function render(job,preview=false){
  group.disabled=running||!config;
  el('Apply').disabled=!key||!batch.length;
  const move=job.move??fields.Move.checked;
- say('Catalog',fields.UseTmdb.checked?'TMDb · Titres français et classement par genre':'Classement par nom de fichier');
+ say('Catalog',fields.UseTmdb.checked?'TMDb · Format Jellyfin Organizer':'Classement par nom de fichier');
  say('Mode',move?'Déplacement':'Copie');say('Apply',(move?'Déplacer':'Copier')+(preview?' · '+batch.length:''));
  say('Title',running?'Import en cours':preview?'Aperçu du lot':job.error?'Import interrompu':job.id?(errors?'Terminé avec alertes':'Import terminé'):'En attente d’analyse');
  say('Pct',bar('Bar',total?(sum(finished)+(active?fraction*active.size:0))/total:0));
@@ -125,7 +125,7 @@ function render(job,preview=false){
   if(r.category)add(head,'span',r.category,'tag');
   add(head,'strong',base(r.target||r.source));add(head,'small',size(r.size));
   add(head,'span',r===active?'En cours':failed(r)?'Erreur':r.status,'tag '+(issue(r)?'warn':done(r)?'good':''));
-  add(item,'small','Source · '+r.source);add(item,'small','Destination · '+(r.target||'À préciser'));
+  add(item,'small','Source · '+r.source);add(item,'small',(r.status==='Déjà présent'?'Déjà présent · ':'Destination · ')+(r.target||'À préciser'));
   if(r.method)add(item,'small','Méthode · '+r.method,'good');
   if(r.tmdb){
    const link=document.createElement('a');link.href='https://www.themoviedb.org/'+r.tmdb+'?language=fr-FR';
@@ -198,7 +198,7 @@ el('Ack').onclick=async()=>{
 form.oninput=()=>{key=null;render({});};
 el('Filter').onchange=()=>render(state,!!key);
 async function discardRow(row,index){
- if(!key||!window.confirm('Supprimer définitivement ce fichier du dossier d’import ?\n\n'+row.source+'\n\nDestination prévue : '+row.target+'\n\nLe contenu des fichiers n’a pas été comparé. Cette action est irréversible, même en mode copie.'))return;
+ if(!key||!window.confirm('Supprimer définitivement ce fichier du dossier d’import ?\n\n'+row.source+'\n\n'+(row.status==='Déjà présent'?'Fichier déjà présent : ':'Destination prévue : ')+row.target+'\n\nLe contenu des fichiers n’a pas été comparé. Cette action est irréversible, même en mode copie.'))return;
  const previous=key, stamp=++generation;
  key=null;group.disabled=true;el('Apply').disabled=true;
  say('Message','Vérification du doublon…');

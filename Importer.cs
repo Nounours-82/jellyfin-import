@@ -11,7 +11,7 @@ public static class Importer
 {
     static readonly Regex Episode = new(@"^(.+?)\s+S(\d{1,2})E(\d{1,3})(?:\s.*)?$", RegexOptions.IgnoreCase);
     static readonly Regex Movie = new(@"^(.+?)\s+\(?(19\d\d|20\d\d)\)?(?:\s.*)?$");
-    static readonly Regex Video = new(@"^\.(mkv|mp4|avi|m4v|mov|ts|webm|mpg|mpeg)$", RegexOptions.IgnoreCase);
+    internal static readonly Regex Video = new(@"^\.(mkv|mp4|avi|m4v|mov|ts|webm|mpg|mpeg)$", RegexOptions.IgnoreCase);
 
     public static string? Destination(string file, string movies, string shows)
     {
@@ -27,10 +27,19 @@ public static class Importer
         {
             if (Regex.IsMatch(name, @"(?i)E\d+\s+-?\s*E?\d{1,3}\b|E\d+.*\bS\d+E")) return null;
             int season = int.Parse(ep.Groups[2].Value), number = int.Parse(ep.Groups[3].Value);
-            return Path.Combine(shows, title, $"Season {season:00}", $"{title} - S{season:00}E{number:00}{ext}");
+            return Path.Combine(shows, title, $"Saison {season:00}", $"{title} - S{season:00}E{number:00}{ext}");
         }
         var film = $"{title} ({match.Groups[2].Value})";
         return Path.Combine(movies, film, film + ext);
+    }
+
+    // Retrouver les fichiers importés avant le passage au modèle Organizer.
+    static string ExistingOrPlanned(string planned, string legacy)
+    {
+        CheckPath(planned);
+        if (Path.Exists(planned)) return planned;
+        CheckPath(legacy);
+        return File.Exists(legacy) ? legacy : planned;
     }
 
     internal static void CheckPath(string path)
@@ -68,7 +77,14 @@ public static class Importer
         foreach (var f in new DirectoryInfo(roots[0]).EnumerateFiles("*", options).Where(x => Video.IsMatch(x.Extension)))
         {
             var target = Destination(f.Name, roots[1], roots[2]);
-            if (target != null) CheckPath(target);
+            if (target != null)
+            {
+                CheckPath(target);
+                var folder = Directory.GetParent(target)!;
+                if (folder.Name.StartsWith("Saison ", StringComparison.Ordinal) && folder.Parent?.Parent?.FullName == roots[2])
+                    target = ExistingOrPlanned(target, Path.Combine(folder.Parent.FullName,
+                        "Season " + folder.Name[7..], Path.GetFileName(target)));
+            }
             var status = target == null ? "Nom à préciser" :
                 f.Length == 0 || f.LastWriteTimeUtc > DateTime.UtcNow.AddMinutes(-5) ? "Vide ou récent" :
                 Path.Exists(target) ? "Déjà présent" : "Prêt";
@@ -77,7 +93,7 @@ public static class Importer
         return Conflicts(rows);
     }
 
-    public static Entry[] Conflicts(IEnumerable<Entry> rows) => rows.GroupBy(r => r.Target, StringComparer.OrdinalIgnoreCase)
+    public static Entry[] Conflicts(IEnumerable<Entry> rows) => rows.GroupBy(MediaIndex.Key, StringComparer.OrdinalIgnoreCase)
             .SelectMany(g => g.Select(r => r.Status == "Prêt" && g.Count() > 1 ? r with { Status = "Conflit" } : r))
             .OrderBy(r => r.Source, StringComparer.Ordinal).ToArray();
 
@@ -93,7 +109,7 @@ public static class Importer
             throw new IOException("Source modifiée.");
         var remaining = rows.Where((_, i) => i != index).ToArray();
         if (row.Status == "Déjà présent" ? !File.Exists(row.Target) :
-            !remaining.Any(r => StringComparer.OrdinalIgnoreCase.Equals(r.Target, row.Target) && File.Exists(r.Source)))
+            !remaining.Any(r => StringComparer.OrdinalIgnoreCase.Equals(MediaIndex.Key(r), MediaIndex.Key(row)) && File.Exists(r.Source)))
             throw new IOException("Doublon introuvable. Relancez l’analyse.");
         File.Delete(row.Source);
         return Conflicts(remaining.Select(r => r.Status == "Conflit" ? r with { Status = "Prêt" } : r));
@@ -145,8 +161,10 @@ public static class Importer
     }
 
     public static async Task<Entry[]> Identify(Entry[] rows, string movies, string shows, string anime, string cartoons,
-        Func<Search,Task<MatchInfo?>> lookup, IReadOnlyDictionary<string,string>? overrides = null)
+        Func<Search,Task<MatchInfo?>> lookup, IReadOnlyDictionary<string,string>? overrides = null,
+        Func<bool,string,IEnumerable<string>>? existing = null)
     {
+        var index = new MediaIndex(movies,shows,anime,cartoons,existing);
         var cache = new Dictionary<Search,MatchInfo?>();
         var result = new List<Entry>();
         foreach (var row in rows)
@@ -164,30 +182,40 @@ public static class Importer
                 query = query with { OverrideId = manual };
             if (!cache.TryGetValue(query, out var item))
                 cache[query] = item = await lookup(query);
-            var title = item == null ? "" : Regex.Replace(item.Title, @"\s*[:/\\]+\s*", " - ");
-            title = Regex.Replace(Regex.Replace(title, @"[<>""|?*\p{Cc}]", ""), @"\s+", " ").Trim(' ', '.', '-');
-            if (title.Length == 0 || item == null)
+            var year = item?.Year ?? query.Year;
+            var title = Regex.Replace(item?.Title ?? "", @"\s+", " ");
+            title = Regex.Replace(title, @"[\\/:*?""<>|\x00-\x1f]", "-").Trim(' ', '.');
+            var yearSuffix = $" ({year})";
+            if (title.EndsWith(yearSuffix, StringComparison.Ordinal)) title = title[..^yearSuffix.Length];
+            if (item == null || year is not (>= 1000 and <= 9999) || !Regex.IsMatch(item.Id, @"\A[1-9][0-9]*\z")
+                || title.Length == 0 || title[0] is '@' or '#' or '.')
             {
                 result.Add(row with { SeriesTitle = series ? query.Title : null, Target = null, Status = "TMDb à confirmer", Category = series ? "Série" : "Film" });
                 continue;
             }
-            string category, target;
+            var label = $"{title} ({year})";
+            var folder = $"{label} [tmdbid-{item.Id}]";
+            var oldTitle = Regex.Replace(item.Title, @"\s*[:/\\]+\s*", " - ");
+            oldTitle = Regex.Replace(Regex.Replace(oldTitle, @"[<>""|?*\p{Cc}]", ""), @"\s+", " ").Trim(' ', '.', '-');
+            string category, target, legacy;
             if (series)
             {
                 category = !item.Animated ? "Série" : item.Japanese ? "Série animée japonaise" : "Série animée";
                 var suffix = Path.GetFileName(row.Target)[query.Title.Length..];
-                target = Path.Combine(shows, title, directory.Name, title + suffix);
+                target = Path.Combine(shows, folder, directory.Name, title + suffix);
+                legacy = Path.Combine(shows, oldTitle, "Season " + directory.Name[7..], oldTitle + suffix);
             }
             else
             {
                 category = !item.Animated ? "Film" : item.Japanese ? "Animé japonais" : "Film d’animation";
                 var root = !item.Animated ? movies : item.Japanese ? anime : cartoons;
-                var film = $"{title} ({item.Year ?? query.Year})";
-                target = Path.Combine(root, film, film + Path.GetExtension(row.Target));
+                var oldLabel = $"{oldTitle} ({year})";
+                var ext = Path.GetExtension(row.Target);
+                target = Path.Combine(root, folder, label + ext);
+                legacy = Path.Combine(root, oldLabel, oldLabel + ext);
             }
-            CheckPath(target);
-            result.Add(row with { Target = target, Status = Path.Exists(target) ? "Déjà présent" : "Prêt",
-                SeriesTitle = series ? query.Title : null, Category = category, Tmdb = (series ? "tv/" : "movie/") + item.Id });
+            result.Add(index.Resolve(row with { Target = target,
+                SeriesTitle = series ? query.Title : null, Category = category, Tmdb = (series ? "tv/" : "movie/") + item.Id }, legacy));
         }
         return Conflicts(result);
     }

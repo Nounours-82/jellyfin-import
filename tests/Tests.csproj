@@ -1,4 +1,4 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 <PropertyGroup><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><OutputType>Exe</OutputType></PropertyGroup>
-<ItemGroup><Compile Include="../Importer.cs"/></ItemGroup>
+<ItemGroup><Compile Include="../Importer.cs;../MediaIndex.cs"/></ItemGroup>
 </Project>

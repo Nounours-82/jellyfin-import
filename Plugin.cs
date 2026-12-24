@@ -63,6 +63,15 @@ public sealed class ImportController(ILibraryManager library, MediaBrowser.Contr
         finally { Gate.Release(); }
     }
 
+    IEnumerable<string> Existing(bool series, string id) =>
+        library.GetItemList(new MediaBrowser.Controller.Entities.InternalItemsQuery
+        {
+            IncludeItemTypes = [series ? Jellyfin.Data.Enums.BaseItemKind.Series : Jellyfin.Data.Enums.BaseItemKind.Movie],
+            HasAnyProviderId = new() { ["Tmdb"] = id },
+            IsVirtualItem = false,
+            Recursive = true
+        }).Where(item => item.ProviderIds.GetValueOrDefault("Tmdb") == id).Select(item => item.Path);
+
     [HttpPost("run")]
     public async Task<IActionResult> Run([FromQuery] Guid? id, CancellationToken token,
         [FromQuery] Guid? revise, [FromQuery] int? index, [FromQuery] int? tmdb, [FromQuery] bool allSeasons = false, [FromQuery] int? discard = null)
@@ -91,7 +100,7 @@ public sealed class ImportController(ILibraryManager library, MediaBrowser.Contr
                 }
             }
             if (c.UseTmdb)
-                rows = await Importer.Identify(rows, c.Movies, c.Shows, c.Anime, c.Cartoons, new Catalog(providers,token).Find, overrides);
+                rows = await Importer.Identify(rows, c.Movies, c.Shows, c.Anime, c.Cartoons, new Catalog(providers,token).Find, overrides, Existing);
             if (selected != null && rows[index!.Value].Tmdb == null)
                 return BadRequest("Fiche TMDb introuvable ou incomplète. Vérifiez le numéro et le type de fiche.");
             string? warning = null;
