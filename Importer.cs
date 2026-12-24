@@ -81,6 +81,54 @@ public static class Importer
             .SelectMany(g => g.Select(r => r.Status == "Prêt" && g.Count() > 1 ? r with { Status = "Conflit" } : r))
             .OrderBy(r => r.Source, StringComparer.Ordinal).ToArray();
 
+    public static Entry[] DiscardDuplicate(Entry[] rows, int index)
+    {
+        var row = rows[index];
+        if (row.Target == null || row.Status is not ("Déjà présent" or "Conflit"))
+            throw new IOException("Ce fichier n’est pas un doublon.");
+        CheckPath(row.Source);
+        CheckPath(row.Target);
+        var source = new FileInfo(row.Source);
+        if (source.Length != row.Size || source.LastWriteTimeUtc.Ticks != row.Modified)
+            throw new IOException("Source modifiée.");
+        var remaining = rows.Where((_, i) => i != index).ToArray();
+        if (row.Status == "Déjà présent" ? !File.Exists(row.Target) :
+            !remaining.Any(r => StringComparer.OrdinalIgnoreCase.Equals(r.Target, row.Target) && File.Exists(r.Source)))
+            throw new IOException("Doublon introuvable. Relancez l’analyse.");
+        File.Delete(row.Source);
+        return Conflicts(remaining.Select(r => r.Status == "Conflit" ? r with { Status = "Prêt" } : r));
+    }
+
+    public static string? CleanParents(string input, IEnumerable<Entry> removed)
+    {
+        var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(input));
+        var folders = new HashSet<string>();
+        foreach (var row in removed)
+        {
+            for (var dir = Directory.GetParent(row.Source); dir != null && dir.FullName != root; dir = dir.Parent)
+            {
+                if (!dir.FullName.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal)) break;
+                if (!folders.Add(dir.FullName)) break;
+            }
+        }
+        string? warning = null;
+        foreach (var folder in folders.OrderByDescending(f => f.Length))
+        {
+            try
+            {
+                CheckPath(folder);
+                if (!Directory.EnumerateFileSystemEntries(folder).Any())
+                    Directory.Delete(folder, recursive: false);
+            }
+            catch (DirectoryNotFoundException) { }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                warning ??= "Nettoyage incomplet — " + ex.Message;
+            }
+        }
+        return warning;
+    }
+
     public static void SetTmdb(Entry[] rows, int index, string id, bool allSeasons, Dictionary<string,string> overrides)
     {
         var selected = rows[index];

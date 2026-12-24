@@ -89,6 +89,31 @@ try
     Assert(seriesRows.Any(r => r.Target == Path.Combine(shows,"Titre","Season 02","Titre - S02E01.mkv")));
     Importer.SetTmdb(seriesRows,episode,"30",false,manual);
     Assert(manual.Values.Count(v => v == "20") == 2);
+    var nested = Directory.CreateDirectory(Path.Combine(input,"lot","sous"));
+    var first = Add(Path.Combine("lot","sous","Test.2020.mkv"));
+    var second = Add("Test.2020.mkv");
+    var duplicates = Plan().Where(r => r.Source == first || r.Source == second).ToArray();
+    var indexToDelete = Array.FindIndex(duplicates,r => r.Source == first);
+    Assert(duplicates.All(r => r.Status == "Conflit"));
+    var kept = Importer.DiscardDuplicate(duplicates,indexToDelete).Single();
+    Assert(kept.Status == "Prêt" && File.Exists(second) && !File.Exists(first));
+    Assert(Importer.CleanParents(input,[duplicates[indexToDelete]]) == null);
+    Directory.CreateDirectory(Path.Combine(input,"bonus"));
+    Add(Path.Combine("bonus","notes.txt"));
+    var sidecar = Add(Path.Combine("bonus","extra.mkv"));
+    var extra = Plan().Single(r => r.Source == sidecar);
+    File.Delete(sidecar);
+    Assert(Importer.CleanParents(input,[extra]) == null && File.Exists(Path.Combine(input,"bonus","notes.txt")));
+    Assert(!Directory.Exists(nested.Parent!.FullName) && Directory.Exists(input));
+    try { Importer.DiscardDuplicate([kept],0); Assert(false); } catch(IOException) {}
+    await Importer.Transfer(kept,false,default);
+    var existing = Plan().Single(r => r.Source == second);
+    File.AppendAllText(second,"changed");
+    try { Importer.DiscardDuplicate([existing],0); Assert(false); } catch(IOException) {}
+    Assert(File.Exists(second));
+    File.SetLastWriteTimeUtc(second,DateTime.UtcNow.AddHours(-1));
+    Importer.DiscardDuplicate([Plan().Single(r => r.Source == second)],0);
+    Assert(!File.Exists(second) && File.Exists(existing.Target));
     Console.WriteLine("OK");
 }
 finally {root.Delete(true);}

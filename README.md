@@ -4,7 +4,7 @@
 
 Import classe les films et les épisodes déposés dans un dossier du NAS. Avant chaque transfert, l’administrateur peut vérifier les titres, les catégories et les chemins proposés. L’extension signale les conflits, suit l’avancement du lot en arrière-plan et demande une analyse de la médiathèque à la fin.
 
-**Version 1.3.5 · Testée sur Jellyfin 12.4.0 · Interface en français**
+**Version 1.3.6 · Pour Jellyfin 12.4.0 · Interface en français**
 
 Dans l’aperçu avec TMDb activé, utilisez **Choisir une fiche TMDb** ou **Modifier TMDb** pour saisir un numéro ou coller le lien du film ou de la série. Vérifiez la nouvelle destination avant d’importer. Pour les séries, indiquez la fiche globale de la série. Choisissez un épisode ou tous les épisodes du lot portant le même titre dans leur nom de fichier, toutes saisons confondues. Une correction groupée remplace les corrections individuelles de cette série. Les corrections disparaissent à la prochaine analyse.
 
@@ -31,7 +31,7 @@ Si Import est déjà installé manuellement, ajouter simplement le dépôt pour 
 
 ### Installation manuelle
 
-Télécharger [Import-1.3.5.zip](https://github.com/Nounours-82/jellyfin-import/releases/download/v1.3.5/Import-1.3.5.zip), le décompresser dans un nouveau sous-dossier `NasImport` du répertoire des extensions de Jellyfin et redémarrer le serveur. La DLL et `meta.json` doivent être directement dans ce sous-dossier.
+Télécharger [Import-1.3.6.zip](https://github.com/Nounours-82/jellyfin-import/releases/download/v1.3.6/Import-1.3.6.zip), le décompresser dans un nouveau sous-dossier `NasImport` du répertoire des extensions de Jellyfin et redémarrer le serveur. La DLL et `meta.json` doivent être directement dans ce sous-dossier.
 
 ## Premier import
 
@@ -46,6 +46,8 @@ Télécharger [Import-1.3.5.zip](https://github.com/Nounours-82/jellyfin-import/
 - Analyse récursive manuelle des vidéos mkv, mp4, avi, m4v, mov, ts, webm, mpg et mpeg. Sans TMDb, le titre vient uniquement du nom du fichier. Les suffixes techniques sont retirés. Vérifier particulièrement les titres contenant des années et les épisodes multiples.
 - Les fichiers cachés, liens rencontrés pendant le parcours et fichiers annexes sont ignorés. Les sous-titres externes, affiches et NFO restent à la source. Les dossiers vides restent en place.
 - Les vidéos vides ou modifiées depuis moins de cinq minutes, les noms non reconnus et les conflits de chemin sont bloqués. Déposer uniquement des fichiers terminés dans un dossier de confiance. Ne pas modifier les fichiers pendant l'import.
+- Dans l’aperçu, ouvrez une ligne « Déjà présent » ou « Conflit » et choisissez **Supprimer le fichier source**. Vérifiez le chemin avant de confirmer. La suppression est immédiate et définitive, même en mode copie. Le doublon est détecté par destination, sans comparaison du contenu. L’aperçu est recalculé après suppression.
+- Après déplacement ou suppression, les sous-dossiers sources devenus vides sont retirés. La racine d’import et tout dossier contenant encore un fichier sont conservés.
 - En mode déplacement sous Linux, l’extension tente un renommage sans écrasement, puis un lien physique si le montage ne prend pas en charge le renommage protégé. Le NAS crée alors le nouveau nom du même fichier. L’extension contrôle les chemins, la taille et la date avant de supprimer l’ancien nom, sans transférer les données ni recalculer leur empreinte. Les permissions du fichier sont conservées. Une interruption peut laisser les deux noms. Le détail de chaque vidéo indique la méthode utilisée.
 - En mode copie ou si les volumes diffèrent ou ne permettent pas cette optimisation, copie temporaire dans la destination, relecture et comparaison SHA-256, puis publication sans écrasement. En déplacement, suppression de la source ensuite. Une erreur de suppression peut laisser les deux copies. Après une interruption, contrôler les deux dossiers et les éventuels fichiers .part avant de reprendre. Une copie déjà publiée ne sera pas supprimée de la source lors d'un second passage en déplacement.
 - Un seul aperçu actif pour le serveur. Les gros lots peuvent dépasser le délai du proxy HTTP. En cas de coupure, refaire un aperçu.

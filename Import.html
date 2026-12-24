@@ -111,7 +111,7 @@ function render(job,preview=false){
   say('Step',['Copie','Vérification de la source','Vérification de la copie','Déplacement natif'][job.phase]+' · '+bar('FileBar',fraction));
   say('Bytes',job.phase===3?'Opération sur le système de fichiers du NAS':size(job.bytes)+' sur '+size(active.size)+' pour cette étape');
  }
- say('Message',job.error||(running?'Le transfert continue si vous quittez cette page. Gardez le serveur allumé.':preview?'Vérifiez les destinations avant de confirmer. Seules les vidéos prêtes seront importées.':job.id?rows.filter(done).length+' vidéo(s) importée(s). Analyse de la médiathèque demandée.':'Analysez le dossier pour prévisualiser les destinations.'));
+ say('Message',job.error||job.warning||(running?'Le transfert continue si vous quittez cette page. Gardez le serveur allumé.':preview?'Vérifiez les destinations avant de confirmer. Seules les vidéos prêtes seront importées.':job.id?rows.filter(done).length+' vidéo(s) importée(s). Analyse de la médiathèque demandée.':'Analysez le dossier pour prévisualiser les destinations.'));
  say('ListTitle','Fichiers · '+rows.length);
  const mark=[job.id,key,job.index,running,el('Filter').checked,rows.length].join('/');
  if(mark===last)return;
@@ -147,6 +147,12 @@ function render(job,preview=false){
    }
    button.onclick=()=>reviseRow(r,rows.indexOf(r));
    item.append(button);
+  }
+  if(preview&&['Déjà présent','Conflit'].includes(r.status)){
+   const remove=document.createElement('button');
+   remove.type='button';remove.textContent='Supprimer le fichier source';
+   remove.onclick=()=>discardRow(r,rows.indexOf(r));
+   item.append(remove);
   }
   if(failed(r))add(item,'p',r.status,'warn');list.append(item);
  }
@@ -191,6 +197,22 @@ el('Ack').onclick=async()=>{
 };
 form.oninput=()=>{key=null;render({});};
 el('Filter').onchange=()=>render(state,!!key);
+async function discardRow(row,index){
+ if(!key||!window.confirm('Supprimer définitivement ce fichier du dossier d’import ?\n\n'+row.source+'\n\nDestination prévue : '+row.target+'\n\nLe contenu des fichiers n’a pas été comparé. Cette action est irréversible, même en mode copie.'))return;
+ const previous=key, stamp=++generation;
+ key=null;group.disabled=true;el('Apply').disabled=true;
+ say('Message','Vérification du doublon…');
+ try{
+  const data=await request('run?id='+encodeURIComponent(previous)+'&discard='+index,true);
+  if(stamp!==generation)return;
+  key=data.key;render(data,true);
+  say('Message','Source supprimée. '+(data.warning||'Aperçu mis à jour.'));
+ }catch(e){
+  if(stamp!==generation)return;
+  render({});
+  say('Message',e.responseText||(typeof e.text==='function'&&await e.text())||'Suppression non confirmée. Relancez l’analyse.');
+ }
+}
 async function reviseRow(row,index,allSeasons=false){
  if(!key)return;
  const series=row.category.startsWith('Série'), type=series?'tv':'movie';

@@ -41,7 +41,7 @@ public sealed class ImportController(ILibraryManager library, MediaBrowser.Contr
     static (Guid Id, bool Move, Entry[] Rows, Dictionary<string,string> Overrides)? preview;
 
     private sealed record Snapshot(Guid Id, bool Running, bool Move, Entry[] Rows,
-        int Index = -1, int Phase = 0, long Bytes = 0, string? Error = null);
+        int Index = -1, int Phase = 0, long Bytes = 0, string? Error = null, string? Warning = null);
     private static volatile Snapshot? current;
 
     private static readonly string PluginVersion = typeof(Plugin).Assembly.GetName().Version!.ToString(3);
@@ -65,7 +65,7 @@ public sealed class ImportController(ILibraryManager library, MediaBrowser.Contr
 
     [HttpPost("run")]
     public async Task<IActionResult> Run([FromQuery] Guid? id, CancellationToken token,
-        [FromQuery] Guid? revise, [FromQuery] int? index, [FromQuery] int? tmdb, [FromQuery] bool allSeasons = false)
+        [FromQuery] Guid? revise, [FromQuery] int? index, [FromQuery] int? tmdb, [FromQuery] bool allSeasons = false, [FromQuery] int? discard = null)
     {
         if (!await Gate.WaitAsync(0, token)) return Conflict("Import déjà en cours");
         bool handedOff = false;
@@ -94,11 +94,23 @@ public sealed class ImportController(ILibraryManager library, MediaBrowser.Contr
                 rows = await Importer.Identify(rows, c.Movies, c.Shows, c.Anime, c.Cartoons, new Catalog(providers,token).Find, overrides);
             if (selected != null && rows[index!.Value].Tmdb == null)
                 return BadRequest("Fiche TMDb introuvable ou incomplète. Vérifiez le numéro et le type de fiche.");
-            if (id == null)
+            string? warning = null;
+            if (discard is int i)
+            {
+                if (id == null || revise != null || i < 0 || i >= rows.Length)
+                    return BadRequest("Sélection invalide.");
+                if (preview is not {} original || !rows.SequenceEqual(original.Rows))
+                    return Conflict("Aperçu périmé, relancez l’analyse.");
+                var removed = rows[i];
+                rows = Importer.DiscardDuplicate(rows, i);
+                overrides.Remove(removed.Source);
+                warning = Importer.CleanParents(c.Input, [removed]);
+            }
+            if (id == null || discard != null)
             {
                 var key = Guid.NewGuid();
                 preview = (key, c.Move, rows, overrides);
-                return Ok(new { key, rows, move = c.Move });
+                return Ok(new { key, rows, move = c.Move, warning });
             }
             if (preview is not {} p || p.Id != id || p.Move != c.Move || !rows.SequenceEqual(p.Rows))
                 return Conflict("Aperçu périmé, relancez l’analyse.");
@@ -107,7 +119,8 @@ public sealed class ImportController(ILibraryManager library, MediaBrowser.Contr
             current = job;
             var manager = library;
             var stopping = lifetime.ApplicationStopping;
-            _ = Task.Run(() => Process(job, manager, stopping));
+            var input = c.Input;
+            _ = Task.Run(() => Process(job, manager, stopping, input));
             handedOff = true;
             return Ok(new { job });
         }
@@ -118,7 +131,7 @@ public sealed class ImportController(ILibraryManager library, MediaBrowser.Contr
         finally { if (!handedOff) Gate.Release(); }
     }
 
-    private static async Task Process(Snapshot job, ILibraryManager manager, CancellationToken token)
+    private static async Task Process(Snapshot job, ILibraryManager manager, CancellationToken token, string input)
     {
         var rows = job.Rows.ToArray();
         string? error = null;
@@ -146,7 +159,8 @@ public sealed class ImportController(ILibraryManager library, MediaBrowser.Contr
         catch (Exception ex) { error = ex.Message; }
         finally
         {
-            current = job with { Running = false, Rows = rows, Error = error };
+            current = job with { Running = false, Rows = rows, Error = error,
+                Warning = Importer.CleanParents(input, rows.Where(r => r.Status == "Déplacé")) };
             Gate.Release();
         }
     }
