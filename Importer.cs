@@ -97,6 +97,36 @@ public static class Importer
             .SelectMany(g => g.Select(r => r.Status == "Prêt" && g.Count() > 1 ? r with { Status = "Conflit" } : r))
             .OrderBy(r => r.Source, StringComparer.Ordinal).ToArray();
 
+    public static int?[] Choices(Entry[] rows)
+    {
+        var choices = new int?[rows.Length];
+        foreach (var group in Enumerable.Range(0, rows.Length).GroupBy(i => MediaIndex.Key(rows[i]), StringComparer.OrdinalIgnoreCase))
+        {
+            if (group.All(i => rows[i].Status == "Conflit"))
+                foreach (var i in group) choices[i] = group.First();
+            else
+                foreach (var i in group.Where(i => rows[i].Status == "Prêt")) choices[i] = i;
+        }
+        return choices;
+    }
+
+    public static Entry[] SelectFiles(Entry[] rows, bool[] selection)
+    {
+        if (selection.Length != rows.Length || !selection.Contains(true))
+            throw new ArgumentException("Sélection vide ou périmée.");
+        var choices = Choices(rows);
+        var used = new HashSet<int>();
+        var result = rows.ToArray();
+        for (int i = 0; i < rows.Length; i++)
+        {
+            if (selection[i] && (choices[i] is not int group || !used.Add(group)))
+                throw new ArgumentException("Sélection invalide ou doublon.");
+            if (choices[i] != null)
+                result[i] = rows[i] with { Status = selection[i] ? "Prêt" : "Ignoré" };
+        }
+        return result;
+    }
+
     public static Entry[] DiscardDuplicate(Entry[] rows, int index)
     {
         var row = rows[index];

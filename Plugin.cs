@@ -74,7 +74,8 @@ public sealed class ImportController(ILibraryManager library, MediaBrowser.Contr
 
     [HttpPost("run")]
     public async Task<IActionResult> Run([FromQuery] Guid? id, CancellationToken token,
-        [FromQuery] Guid? revise, [FromQuery] int? index, [FromQuery] int? tmdb, [FromQuery] bool allSeasons = false, [FromQuery] int? discard = null)
+        [FromQuery] Guid? revise, [FromQuery] int? index, [FromQuery] int? tmdb, [FromQuery] bool allSeasons = false, [FromQuery] int? discard = null,
+        [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] bool[]? selection = null)
     {
         if (!await Gate.WaitAsync(0, token)) return Conflict("Import déjà en cours");
         bool handedOff = false;
@@ -119,10 +120,11 @@ public sealed class ImportController(ILibraryManager library, MediaBrowser.Contr
             {
                 var key = Guid.NewGuid();
                 preview = (key, c.Move, rows, overrides);
-                return Ok(new { key, rows, move = c.Move, warning });
+                return Ok(new { key, rows, choices = Importer.Choices(rows), move = c.Move, warning });
             }
             if (preview is not {} p || p.Id != id || p.Move != c.Move || !rows.SequenceEqual(p.Rows))
                 return Conflict("Aperçu périmé, relancez l’analyse.");
+            rows = Importer.SelectFiles(rows, selection ?? []);
             preview = null;
             var job = new Snapshot(p.Id, true, p.Move, rows);
             current = job;

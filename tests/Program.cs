@@ -167,6 +167,15 @@ try
     Assert((await Films("902",flat)).All(r => r.Status == "Déjà présent" && r.Target == flat));
     var pair = await Films("903");
     Assert(pair.Length == 2 && pair.All(r => r.Status == "Conflit"));
+    var picked = Importer.SelectFiles(pair, [false,true]);
+    Assert(picked[0].Status == "Ignoré" && picked[1].Status == "Prêt" && File.Exists(pair[0].Source));
+    foreach (bool[] invalid in new bool[][] { [true,true], [false,false], [true] })
+    {
+        try { Importer.SelectFiles(pair, invalid); Assert(false); }
+        catch (ArgumentException) { }
+    }
+    try { Importer.SelectFiles([pair[0] with { Status = "Déjà présent" }], [true]); Assert(false); }
+    catch (ArgumentException) { }
     Assert(Importer.DiscardDuplicate(pair,0).Single().Status == "Prêt");
     Assert(File.Exists(pair[1].Source) && File.Exists(flat) && File.Exists(priorFilm));
     Console.WriteLine("OK");
